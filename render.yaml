@@ -1,0 +1,32 @@
+services:
+  - type: web
+    name: cyberpatrol-backend
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    plan: standard
+    envVars:
+      - key: DB_URL
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASS
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-flash-latest
+      - key: PHISHTANK_API_KEY
+        sync: false
+      - key: CORS_ORIGINS
+        value: https://cyberpatrol-frontend.onrender.com
+
+  - type: web
+    name: cyberpatrol-frontend
+    runtime: docker
+    dockerfilePath: ./frontend/Dockerfile
+    dockerContext: ./frontend
+    plan: free
+    envVars:
+      - key: BACKEND_URL
+        value: https://cyberpatrol-backend.onrender.com
