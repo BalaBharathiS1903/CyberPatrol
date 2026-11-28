@@ -1,0 +1,121 @@
+package com.cyberpatrol.service;
+
+import com.cyberpatrol.config.PlaywrightConfig;
+import com.cyberpatrol.model.WebsiteProfile;
+import com.cyberpatrol.model.WebsiteProfile.CaptureStatus;
+import com.cyberpatrol.util.FileUtil;
+import com.cyberpatrol.util.HashUtil;
+import com.cyberpatrol.util.RegexExtractor;
+import com.microsoft.playwright.*;
+import com.microsoft.playwright.options.WaitUntilState;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+
+import java.nio.file.Path;
+import java.util.LinkedHashSet;
+import java.util.Locale;
+import java.util.Set;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class PlaywrightService {
+
+    private final PlaywrightConfig playwrightConfig;
+
+    @Value("${cyberpatrol.storage.screenshots-dir:./screenshots}")
+    private String screenshotsDir;
+
+    @Value("${cyberpatrol.playwright.timeout-ms:20000}")
+    private int timeoutMs;
+
+    public void captureAndInspect(WebsiteProfile profile) {
+        String targetUrl = profile.getTargetUrl();
+        if (!targetUrl.toLowerCase(Locale.ROOT).startsWith("http")) {
+            targetUrl = "https://" + targetUrl;
+        }
+
+        try {
+            Browser browser = playwrightConfig.getBrowser();
+            Browser.NewContextOptions contextOpts = new Browser.NewContextOptions()
+                    .setViewportSize(1366, 768)
+                    .setIgnoreHTTPSErrors(true)
+                    .setUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36");
+
+            try (BrowserContext context = browser.newContext(contextOpts);
+                 Page page = context.newPage()) {
+
+                Response response = page.navigate(targetUrl, new Page.NavigateOptions()
+                        .setTimeout(timeoutMs)
+                        .setWaitUntil(WaitUntilState.DOMCONTENTLOADED));
+
+                page.waitForTimeout(1500);
+
+                int statusCode = response != null ? response.status() : 0;
+                profile.setHttpStatusCode(statusCode);
+                profile.setFinalRedirectUrl(page.url());
+
+                String visibleText = "";
+                try {
+                    visibleText = page.innerText("body");
+                } catch (Exception ignored) {
+                }
+                profile.setVisibleText(visibleText);
+                profile.setContentSha256(HashUtil.sha256(visibleText));
+
+                // Save screenshot
+                Path dir = FileUtil.ensureDirectory(screenshotsDir);
+                String filename = "site_" + profile.getId() + "_" + System.currentTimeMillis() + ".png";
+                Path screenshotFile = dir.resolve(FileUtil.sanitizeFilename(filename));
+                page.screenshot(new Page.ScreenshotOptions().setPath(screenshotFile).setFullPage(true));
+                profile.setScreenshotPath(screenshotFile.toString());
+                profile.setScreenshotSha256(HashUtil.sha256File(screenshotFile));
+
+                // Inspect DOM features
+                int formCount = page.locator("form").count();
+                int passwordInputs = page.locator("input[type='password']").count();
+                String lowerText = visibleText.toLowerCase(Locale.ROOT);
+
+                profile.setHasInputForms(formCount > 0);
+                profile.setHasLoginForm(passwordInputs > 0 || lowerText.contains("sign in") || lowerText.contains("login"));
+                profile.setHasPaymentForm(
+                        lowerText.contains("upi") || lowerText.contains("pay now")
+                                || lowerText.contains("card number") || lowerText.contains("cvv")
+                                || lowerText.contains("razorpay") || lowerText.contains("checkout")
+                );
+
+                Set<String> contacts = new LinkedHashSet<>();
+                contacts.addAll(RegexExtractor.extractPhones(visibleText));
+                contacts.addAll(RegexExtractor.extractEmails(visibleText));
+                profile.setDetectedContacts(String.join(", ", contacts));
+
+                // Detect CAPTCHA / geo-block / HTTP error states
+                if (lowerText.contains("captcha") || lowerText.contains("verify you are human")
+                        || page.locator("iframe[src*='recaptcha'], iframe[src*='turnstile'], iframe[src*='hcaptcha']").count() > 0) {
+                    profile.setCaptureStatus(CaptureStatus.CAPTCHA);
+                    profile.setCaptureError("Anti-bot / CAPTCHA challenge detected on page");
+                } else if (statusCode == 403 || lowerText.contains("access denied") || lowerText.contains("not available in your country")) {
+                    profile.setCaptureStatus(CaptureStatus.GEO_BLOCKED);
+                    profile.setCaptureError("HTTP 403 / Geo-block or WAF restriction");
+                } else if (statusCode >= 400) {
+                    profile.setCaptureStatus(CaptureStatus.HTTP_ERROR);
+                    profile.setCaptureError("HTTP status " + statusCode);
+                } else {
+                    profile.setCaptureStatus(CaptureStatus.SUCCESS);
+                    profile.setCaptureError(null);
+                }
+            }
+        } catch (TimeoutError te) {
+            log.warn("Playwright timeout for {}: {}", targetUrl, te.getMessage());
+            profile.setCaptureStatus(CaptureStatus.TIMEOUT);
+            profile.setCaptureError("Navigation timed out after " + timeoutMs + " ms");
+        } catch (Exception e) {
+            log.warn("Playwright capture failed for {}: {}", targetUrl, e.getMessage());
+            profile.setCaptureStatus(CaptureStatus.CONNECTION_ERROR);
+            String msg = e.getMessage() == null ? "Connection error" : e.getMessage();
+            profile.setCaptureError(msg.length() > 800 ? msg.substring(0, 800) : msg);
+        }
+    }
+}
