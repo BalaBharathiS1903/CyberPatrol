@@ -3,11 +3,10 @@ package com.cyberpatrol.service;
 import com.cyberpatrol.agent.IndicatorAgent;
 import com.cyberpatrol.model.Complaint;
 import com.cyberpatrol.repository.ComplaintRepository;
-import com.opencsv.CSVReaderHeaderAware;
+import com.opencsv.CSVReader;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ss.usermodel.*;
-import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -57,11 +56,32 @@ public class IngestionService {
 
     private List<Map<String, String>> parseCsv(MultipartFile file) throws Exception {
         List<Map<String, String>> rows = new ArrayList<>();
-        try (CSVReaderHeaderAware reader = new CSVReaderHeaderAware(
+        try (CSVReader reader = new CSVReader(
                 new InputStreamReader(file.getInputStream(), StandardCharsets.UTF_8))) {
-            Map<String, String> record;
-            while ((record = reader.readMap()) != null) {
-                rows.add(normalizeKeys(record));
+            String[] rawHeaders = reader.readNext();
+            if (rawHeaders == null || rawHeaders.length == 0) {
+                return rows;
+            }
+            List<String> headers = new ArrayList<>(rawHeaders.length);
+            for (int i = 0; i < rawHeaders.length; i++) {
+                String h = rawHeaders[i];
+                if (i == 0 && h != null && h.startsWith("\uFEFF")) {
+                    h = h.substring(1);
+                }
+                headers.add(normalizeHeader(h));
+            }
+            String[] values;
+            while ((values = reader.readNext()) != null) {
+                Map<String, String> rowMap = new LinkedHashMap<>();
+                boolean hasValue = false;
+                for (int i = 0; i < headers.size(); i++) {
+                    String val = (i < values.length && values[i] != null) ? values[i].trim() : "";
+                    if (!val.isEmpty()) hasValue = true;
+                    rowMap.put(headers.get(i), val);
+                }
+                if (hasValue) {
+                    rows.add(rowMap);
+                }
             }
         }
         return rows;
@@ -70,7 +90,7 @@ public class IngestionService {
     private List<Map<String, String>> parseExcel(MultipartFile file) throws Exception {
         List<Map<String, String>> rows = new ArrayList<>();
         DataFormatter formatter = new DataFormatter();
-        try (Workbook workbook = new XSSFWorkbook(file.getInputStream())) {
+        try (Workbook workbook = WorkbookFactory.create(file.getInputStream())) {
             Sheet sheet = workbook.getSheetAt(0);
             Iterator<Row> rowIter = sheet.iterator();
             if (!rowIter.hasNext()) return rows;
@@ -99,12 +119,6 @@ public class IngestionService {
         return rows;
     }
 
-    private Map<String, String> normalizeKeys(Map<String, String> raw) {
-        Map<String, String> normalized = new LinkedHashMap<>();
-        raw.forEach((k, v) -> normalized.put(normalizeHeader(k), v == null ? "" : v.trim()));
-        return normalized;
-    }
-
     private String normalizeHeader(String header) {
         if (header == null) return "";
         return header.trim().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "_");
@@ -125,20 +139,25 @@ public class IngestionService {
         Double fraudAmount = parseDoubleSafe(firstNonBlank(row, "fraud_amount", "amount", "loss_amount"));
 
         return Complaint.builder()
-                .acknowledgementNo(ackNo)
-                .stateName(state)
-                .districtName(district)
-                .policeStation(ps)
-                .category(category)
-                .subCategory(subCategory)
-                .incidentDate(incidentDate)
-                .complaintDate(complaintDate)
-                .suspectUrl(suspectUrl)
-                .suspectMobile(suspectMobile)
+                .acknowledgementNo(truncate(ackNo, 100))
+                .stateName(truncate(state, 100))
+                .districtName(truncate(district, 100))
+                .policeStation(truncate(ps, 150))
+                .category(truncate(category, 150))
+                .subCategory(truncate(subCategory, 150))
+                .incidentDate(truncate(incidentDate, 60))
+                .complaintDate(truncate(complaintDate, 60))
+                .suspectUrl(truncate(suspectUrl, 1000))
+                .suspectMobile(truncate(suspectMobile, 100))
                 .fraudAmount(fraudAmount)
                 .crimeAdditionalInfo(addInfo)
-                .sourceFilename(filename)
+                .sourceFilename(truncate(filename, 255))
                 .build();
+    }
+
+    private String truncate(String val, int maxLen) {
+        if (val == null || val.length() <= maxLen) return val;
+        return val.substring(0, maxLen);
     }
 
     private String firstNonBlank(Map<String, String> row, String... keys) {

@@ -179,12 +179,18 @@ export default function App() {
     showToast(`Ingesting ${file.name} and running indicator extraction...`);
     try {
       const r = await fetch(`${API}/ingest/upload`, { method: 'POST', body: formData });
-      const data = await r.json();
+      const text = await r.text();
+      let data = {};
+      try {
+        data = text ? JSON.parse(text) : {};
+      } catch {
+        data = {};
+      }
       if (r.ok) {
         showToast(`Successfully ingested ${data.ingestedCount ?? 0} complaints from ${file.name}.`);
         await refreshAll();
       } else {
-        showToast(data.message || 'Upload failed.', true);
+        showToast(data.message || data.error || `Upload failed (HTTP ${r.status}).`, true);
       }
     } catch {
       showToast('Unable to reach backend API during upload.', true);

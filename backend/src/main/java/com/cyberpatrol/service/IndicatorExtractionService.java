@@ -113,12 +113,18 @@ public class IndicatorExtractionService {
                            ExtractionSource source, String context, List<CyberIndicator> created) {
         if (value == null || value.isBlank()) return;
         String trimmed = value.trim();
+        if (trimmed.length() > 512) {
+            trimmed = trimmed.substring(0, 512);
+        }
         if (indicatorRepository.existsByComplaintIdAndIndicatorTypeAndIndicatorValue(complaint.getId(), type, trimmed)) {
             return;
         }
         String normalizedDomain = (type == IndicatorType.URL || type == IndicatorType.DOMAIN)
                 ? RegexExtractor.extractDomainFromUrl(trimmed)
                 : null;
+        if (normalizedDomain != null && normalizedDomain.length() > 255) {
+            normalizedDomain = normalizedDomain.substring(0, 255);
+        }
 
         String snippet = context == null ? null : context.substring(0, Math.min(context.length(), 450));
 
