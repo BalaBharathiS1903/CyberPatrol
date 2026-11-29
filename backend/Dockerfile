@@ -10,4 +10,4 @@ WORKDIR /app
 COPY --from=build /app/target/cyberpatrol-ai-1.0.0.jar app.jar
 RUN mkdir -p /app/screenshots /app/reports
 EXPOSE 8080
-ENTRYPOINT ["java", "-jar", "app.jar"]
+ENTRYPOINT ["java", "-XX:+UseSerialGC", "-Xms96m", "-Xmx220m", "-XX:MaxMetaspaceSize=112m", "-jar", "app.jar"]

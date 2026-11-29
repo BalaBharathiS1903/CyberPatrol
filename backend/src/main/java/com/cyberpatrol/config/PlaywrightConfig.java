@@ -36,11 +36,15 @@ public class PlaywrightConfig {
                                     "--no-sandbox",
                                     "--disable-dev-shm-usage",
                                     "--disable-gpu",
+                                    "--disable-software-rasterizer",
                                     "--disable-extensions",
                                     "--disable-background-networking",
                                     "--disable-sync",
                                     "--mute-audio",
                                     "--no-first-run",
+                                    "--no-zygote",
+                                    "--renderer-process-limit=1",
+                                    "--js-flags=--max-old-space-size=64",
                                     "--disable-blink-features=AutomationControlled"
                             ));
                     browser = playwright.chromium().launch(options);

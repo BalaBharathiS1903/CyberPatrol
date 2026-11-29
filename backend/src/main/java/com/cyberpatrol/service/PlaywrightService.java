@@ -10,6 +10,9 @@ import com.microsoft.playwright.*;
 import com.microsoft.playwright.options.WaitUntilState;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jsoup.Connection;
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Document;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -111,11 +114,47 @@ public class PlaywrightService {
             log.warn("Playwright timeout for {}: {}", targetUrl, te.getMessage());
             profile.setCaptureStatus(CaptureStatus.TIMEOUT);
             profile.setCaptureError("Navigation timed out after " + timeoutMs + " ms");
+            fallbackJsoupInspect(profile, targetUrl);
         } catch (Throwable e) {
             log.warn("Playwright capture failed for {}: {}", targetUrl, e.getMessage());
             profile.setCaptureStatus(CaptureStatus.CONNECTION_ERROR);
             String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
             profile.setCaptureError(truncate(msg, 800));
+            fallbackJsoupInspect(profile, targetUrl);
+        } finally {
+            playwrightConfig.closeQuietly();
+        }
+    }
+
+    private void fallbackJsoupInspect(WebsiteProfile profile, String targetUrl) {
+        try {
+            Connection.Response resp = Jsoup.connect(targetUrl)
+                    .userAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+                    .timeout(6000)
+                    .ignoreHttpErrors(true)
+                    .followRedirects(true)
+                    .execute();
+            int status = resp.statusCode();
+            profile.setHttpStatusCode(status);
+            profile.setFinalRedirectUrl(truncate(resp.url().toString(), 1000));
+            Document doc = resp.parse();
+            String visibleText = doc.body() != null ? doc.body().text() : "";
+            profile.setVisibleText(visibleText);
+            profile.setContentSha256(HashUtil.sha256(visibleText));
+            String lower = visibleText.toLowerCase(Locale.ROOT);
+            profile.setHasInputForms(!doc.select("form").isEmpty());
+            profile.setHasLoginForm(!doc.select("input[type=password]").isEmpty() || lower.contains("sign in") || lower.contains("login"));
+            profile.setHasPaymentForm(lower.contains("upi") || lower.contains("pay now") || lower.contains("card number") || lower.contains("cvv") || lower.contains("razorpay") || lower.contains("checkout"));
+            Set<String> contacts = new LinkedHashSet<>();
+            contacts.addAll(RegexExtractor.extractPhones(visibleText));
+            contacts.addAll(RegexExtractor.extractEmails(visibleText));
+            profile.setDetectedContacts(truncate(String.join(", ", contacts), 1000));
+            if (status >= 200 && status < 400) {
+                profile.setCaptureStatus(CaptureStatus.SUCCESS);
+                profile.setCaptureError("Captured via lightweight HTTP fallback (no screenshot)");
+            }
+        } catch (Exception ex) {
+            log.debug("Jsoup fallback also failed for {}: {}", targetUrl, ex.getMessage());
         }
     }
 
