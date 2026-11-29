@@ -734,6 +734,9 @@ export default function App() {
                         <a className="btn btn-outline btn-sm" href={`${API}/notice/generate/${activeProfile.profile.id}`}>
                           <Icons.FileText /> Section 79(3)(b) DOCX
                         </a>
+                        <a className="btn btn-outline btn-sm" href={`${API}/notice/generate/${activeProfile.profile.id}/pdf`}>
+                          <Icons.FileText /> Section 79(3)(b) PDF
+                        </a>
                       </div>
                     </div>
                   </div>
@@ -795,6 +798,30 @@ export default function App() {
                           </div>
                         </div>
                       )}
+
+                      <div className="card">
+                        <div className="card-header">
+                          <h4 className="card-title"><Icons.Globe /> Infrastructure &amp; Look-Alike Correlation</h4>
+                          <span className="badge badge-NEUTRAL">{(activeProfile.correlations || []).length} matches</span>
+                        </div>
+                        {(activeProfile.correlations || []).length === 0 ? (
+                          <div style={{ color: '#64748b', fontSize: '0.84rem' }}>
+                            No shared IP, nameserver, UPI, or look-alike domain matches found yet.
+                          </div>
+                        ) : (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                            {activeProfile.correlations.map((c, idx) => (
+                              <div key={idx} style={{ padding: '8px 10px', borderRadius: 6, background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 2 }}>
+                                  <span className="badge badge-HIGH">{c.type}</span>
+                                  <span className="mono" style={{ fontSize: '0.82rem', fontWeight: 600 }}>{c.domain}</span>
+                                </div>
+                                <div style={{ fontSize: '0.8rem', color: '#475569' }}>{c.detail}</div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
                     </div>
 
                     <div>

@@ -32,6 +32,15 @@ public class ReportController {
                 .body(docx);
     }
 
+    @GetMapping("/notice/generate/{id}/pdf")
+    public ResponseEntity<byte[]> generateNotice79_3bPdf(@PathVariable Long id) throws Exception {
+        byte[] pdf = reportService.generateNotice79_3bPdf(id);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=notice_79_3b_" + id + ".pdf")
+                .contentType(MediaType.APPLICATION_PDF)
+                .body(pdf);
+    }
+
     @GetMapping("/report/export/csv")
     public ResponseEntity<byte[]> exportCsv() throws Exception {
         byte[] csv = reportService.exportIntelligenceCsv();

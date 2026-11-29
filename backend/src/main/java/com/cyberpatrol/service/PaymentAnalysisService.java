@@ -74,7 +74,30 @@ public class PaymentAnalysisService {
             triggeredFlags.add("RF16_MISSING_MERCHANT_LEGAL_DISCLOSURES");
         }
 
-        double score = Math.min(100.0, (triggeredFlags.size() / 16.0) * 100.0 * 1.6);
+        Map<String, Double> flagWeights = Map.ofEntries(
+                Map.entry("RF01_PERSONAL_OR_UNVERIFIED_UPI_ONLY", 14.0),
+                Map.entry("RF02_STATIC_QR_PAYMENT_SOLICITATION", 12.0),
+                Map.entry("RF03_CRYPTOCURRENCY_ONLY_OR_WALLET", 18.0),
+                Map.entry("RF04_GIFT_CARD_PAYMENT_DEMAND", 18.0),
+                Map.entry("RF05_UPFRONT_REGISTRATION_OR_PROCESSING_FEE", 15.0),
+                Map.entry("RF06_GUARANTEED_HIGH_RETURN_PROMISE", 15.0),
+                Map.entry("RF07_ARTIFICIAL_URGENCY_PRESSURE", 12.0),
+                Map.entry("RF08_STRICT_NO_REFUND_CLAUSE", 10.0),
+                Map.entry("RF09_OFF_PLATFORM_MESSAGING_PAYMENT", 14.0),
+                Map.entry("RF10_UNVERIFIED_DIRECT_BANK_TRANSFER", 12.0),
+                Map.entry("RF11_INSECURE_PAYMENT_CONTEXT", 16.0),
+                Map.entry("RF12_ADVANCE_FEE_LOAN_PATTERN", 15.0),
+                Map.entry("RF13_TASK_SCAM_RECHARGE_DEPOSIT", 16.0),
+                Map.entry("RF14_FAKE_CUSTOMS_OR_PARCEL_FEE", 16.0),
+                Map.entry("RF15_KYC_CREDENTIAL_HARVESTING", 20.0),
+                Map.entry("RF16_MISSING_MERCHANT_LEGAL_DISCLOSURES", 10.0)
+        );
+
+        double weightedSum = 0.0;
+        for (String flag : triggeredFlags) {
+            weightedSum += flagWeights.getOrDefault(flag, 10.0);
+        }
+        double score = Math.min(100.0, weightedSum);
         score = Math.round(score * 10.0) / 10.0;
 
         PaymentAnalysis analysis = paymentAnalysisRepository.findByWebsiteProfileId(profile.getId())

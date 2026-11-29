@@ -146,6 +146,41 @@ public class ReportService {
         }
     }
 
+    public byte[] generateNotice79_3bPdf(Long profileId) throws Exception {
+        WebsiteProfile profile = profileRepository.findById(profileId)
+                .orElseThrow(() -> new IllegalArgumentException("WebsiteProfile not found: " + profileId));
+        DomainIntelligence intel = domainIntelRepository.findByWebsiteProfileId(profileId).orElse(null);
+
+        try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
+            PdfWriter writer = new PdfWriter(baos);
+            PdfDocument pdf = new PdfDocument(writer);
+            Document document = new Document(pdf);
+
+            document.add(new Paragraph("TAMIL NADU POLICE - CYBER CRIME WING").setBold().setFontSize(14));
+            document.add(new Paragraph("NOTICE UNDER SECTION 79(3)(b) OF INFORMATION TECHNOLOGY ACT, 2000").setBold().setFontSize(12));
+            document.add(new Paragraph("Date: " + LocalDate.now() + "   |   Case Ref: CP-" + profile.getId()));
+            document.add(new Paragraph(" "));
+            document.add(new Paragraph("To: Intermediary / Domain Registrar (" + (intel != null ? safe(intel.getRegistrar()) : "N/A")
+                    + ") / Abuse Contact (" + (intel != null ? safe(intel.getAbuseEmail()) : "N/A") + ")"));
+            document.add(new Paragraph(" "));
+            document.add(new Paragraph("Whereas information/complaint has been received and verified regarding unlawful cybercrime activity on the following digital resource:"));
+            document.add(new Paragraph("Target URL: " + safe(profile.getTargetUrl())));
+            document.add(new Paragraph("Domain: " + safe(profile.getDomain())));
+            document.add(new Paragraph("Resolved IP: " + (intel != null ? safe(intel.getResolvedIp()) : "N/A")));
+            document.add(new Paragraph("Verified Classification: " + safe(Optional.ofNullable(profile.getOfficerClassification()).orElse(profile.getAiClassification()))));
+            document.add(new Paragraph("Risk Score / Level: " + safe(profile.getTotalRiskScore()) + " / " + safe(profile.getRiskLevel())));
+            document.add(new Paragraph("Evidence SHA-256: " + safe(profile.getScreenshotSha256())));
+            document.add(new Paragraph(" "));
+            document.add(new Paragraph("You are hereby directed under Section 79(3)(b) of the IT Act, 2000 to expeditiously remove or disable access to the above unlawful resource and preserve associated logs/records."));
+            document.add(new Paragraph(" "));
+            document.add(new Paragraph("Authorized Officer: " + safe(profile.getVerifiedBy())));
+            document.add(new Paragraph("Officer Remarks: " + safe(profile.getOfficerRemarks())));
+
+            document.close();
+            return baos.toByteArray();
+        }
+    }
+
     public byte[] exportIntelligenceCsv() throws Exception {
         List<WebsiteProfile> profiles = profileRepository.findAll();
         try (ByteArrayOutputStream baos = new ByteArrayOutputStream();

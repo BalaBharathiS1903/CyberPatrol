@@ -33,6 +33,7 @@ public class WebsiteAnalysisService {
     private final PaymentAnalysisService paymentAnalysisService;
     private final RiskScoringAgent riskScoringAgent;
     private final ClassificationAgent classificationAgent;
+    private final CorrelationService correlationService;
 
     @Transactional
     public WebsiteProfileResponse analyzeIndicator(Long indicatorId) {
@@ -88,6 +89,7 @@ public class WebsiteAnalysisService {
                 .profile(profile)
                 .domainIntelligence(domainIntel)
                 .paymentAnalysis(payment)
+                .correlations(correlationService.findCorrelations(profile, domainIntel, payment))
                 .build();
     }
 
@@ -99,10 +101,13 @@ public class WebsiteAnalysisService {
     public WebsiteProfileResponse getProfile(Long profileId) {
         WebsiteProfile profile = profileRepository.findById(profileId)
                 .orElseThrow(() -> new IllegalArgumentException("WebsiteProfile not found: " + profileId));
+        DomainIntelligence intel = domainIntelRepository.findByWebsiteProfileId(profileId).orElse(null);
+        PaymentAnalysis payment = paymentAnalysisRepository.findByWebsiteProfileId(profileId).orElse(null);
         return WebsiteProfileResponse.builder()
                 .profile(profile)
-                .domainIntelligence(domainIntelRepository.findByWebsiteProfileId(profileId).orElse(null))
-                .paymentAnalysis(paymentAnalysisRepository.findByWebsiteProfileId(profileId).orElse(null))
+                .domainIntelligence(intel)
+                .paymentAnalysis(payment)
+                .correlations(correlationService.findCorrelations(profile, intel, payment))
                 .build();
     }
 }
