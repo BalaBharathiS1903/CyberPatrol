@@ -5,6 +5,7 @@ import com.cyberpatrol.model.WebsiteProfile;
 import com.cyberpatrol.repository.WebsiteProfileRepository;
 import com.cyberpatrol.service.WebsiteAnalysisService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.MediaType;
@@ -43,6 +44,11 @@ public class WebsiteController {
     public ResponseEntity<Resource> getScreenshot(@PathVariable Long id) {
         WebsiteProfile profile = profileRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("WebsiteProfile not found: " + id));
+        if (profile.getScreenshotData() != null && profile.getScreenshotData().length > 0) {
+            return ResponseEntity.ok()
+                    .contentType(MediaType.IMAGE_PNG)
+                    .body(new ByteArrayResource(profile.getScreenshotData()));
+        }
         if (profile.getScreenshotPath() == null) {
             return ResponseEntity.notFound().build();
         }

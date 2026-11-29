@@ -68,6 +68,12 @@ public class WebsiteProfile {
     @Column(name = "screenshot_sha256", length = 64)
     private String screenshotSha256;
 
+    @JsonIgnore
+    @Lob
+    @Basic(fetch = FetchType.LAZY)
+    @Column(name = "screenshot_data", columnDefinition = "LONGBLOB")
+    private byte[] screenshotData;
+
     @Lob
     @Column(name = "visible_text", columnDefinition = "LONGTEXT")
     private String visibleText;

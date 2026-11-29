@@ -72,8 +72,9 @@ public class PlaywrightService {
                 Path dir = FileUtil.ensureDirectory(screenshotsDir);
                 String filename = "site_" + profile.getId() + "_" + System.currentTimeMillis() + ".png";
                 Path screenshotFile = dir.resolve(FileUtil.sanitizeFilename(filename));
-                page.screenshot(new Page.ScreenshotOptions().setPath(screenshotFile).setFullPage(false));
+                byte[] pngBytes = page.screenshot(new Page.ScreenshotOptions().setPath(screenshotFile).setFullPage(false));
                 profile.setScreenshotPath(truncate(screenshotFile.toString(), 500));
+                profile.setScreenshotData(pngBytes);
                 profile.setScreenshotSha256(HashUtil.sha256File(screenshotFile));
 
                 // Inspect DOM features

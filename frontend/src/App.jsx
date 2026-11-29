@@ -753,12 +753,23 @@ export default function App() {
                             <img
                               src={`${API}/website/screenshot/${activeProfile.profile.id}`}
                               alt="Captured website evidence"
+                              onError={(e) => {
+                                e.currentTarget.style.display = 'none';
+                                const fallback = e.currentTarget.nextElementSibling;
+                                if (fallback) fallback.style.display = 'block';
+                              }}
                             />
-                          ) : (
-                            <div style={{ padding: 40, color: '#64748b', fontSize: '0.85rem' }}>
-                              No screenshot captured ({activeProfile.profile.captureError || 'Pending'})
-                            </div>
-                          )}
+                          ) : null}
+                          <div style={{
+                            display: activeProfile.profile.screenshotPath ? 'none' : 'block',
+                            padding: 40,
+                            color: '#64748b',
+                            fontSize: '0.85rem'
+                          }}>
+                            {activeProfile.profile.screenshotPath
+                              ? 'Screenshot file unavailable after server restart — re-run analysis to store in database.'
+                              : `No screenshot captured (${activeProfile.profile.captureError || 'Pending'})`}
+                          </div>
                         </div>
                         <div className="kv-grid">
                           <div className="kv-label">Final Redirect URL</div>
