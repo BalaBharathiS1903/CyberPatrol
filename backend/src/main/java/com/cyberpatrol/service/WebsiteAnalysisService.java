@@ -39,11 +39,12 @@ public class WebsiteAnalysisService {
         CyberIndicator indicator = indicatorRepository.findById(indicatorId)
                 .orElseThrow(() -> new IllegalArgumentException("Indicator not found: " + indicatorId));
 
-        String targetUrl = indicator.getIndicatorValue();
+        String targetUrl = truncate(indicator.getIndicatorValue(), 1000);
         String domain = indicator.getNormalizedDomain();
         if (domain == null || domain.isBlank()) {
             domain = RegexExtractor.extractDomainFromUrl(targetUrl);
         }
+        domain = truncate(domain, 255);
 
         WebsiteProfile profile = profileRepository.findByIndicatorId(indicatorId)
                 .orElse(WebsiteProfile.builder()
@@ -69,7 +70,7 @@ public class WebsiteAnalysisService {
         // Step 3: Blacklist Check
         BlacklistService.BlacklistCheckResult blResult = blacklistService.check(targetUrl, domain);
         profile.setBlacklistStatus(blResult.status());
-        profile.setBlacklistSources(String.join(", ", blResult.sources()));
+        profile.setBlacklistSources(truncate(String.join(", ", blResult.sources()), 500));
 
         // Step 4: Payment Analysis (16 red flags)
         PaymentAnalysis payment = paymentAnalysisService.analyzeAndSave(profile);
@@ -88,6 +89,11 @@ public class WebsiteAnalysisService {
                 .domainIntelligence(domainIntel)
                 .paymentAnalysis(payment)
                 .build();
+    }
+
+    private String truncate(String val, int maxLen) {
+        if (val == null || val.length() <= maxLen) return val;
+        return val.substring(0, maxLen);
     }
 
     public WebsiteProfileResponse getProfile(Long profileId) {

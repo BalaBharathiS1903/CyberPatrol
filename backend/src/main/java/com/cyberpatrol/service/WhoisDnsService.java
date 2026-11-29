@@ -24,6 +24,7 @@ import java.net.Socket;
 import java.net.URL;
 import java.security.cert.Certificate;
 import java.security.cert.X509Certificate;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -48,7 +49,7 @@ public class WhoisDnsService {
         DomainIntelligence intel = domainIntelRepository.findByWebsiteProfileId(profile.getId())
                 .orElse(DomainIntelligence.builder().websiteProfile(profile).domainName(domain).build());
 
-        intel.setDomainName(domain);
+        intel.setDomainName(truncate(domain, 255));
         populateDnsRecords(intel, domain);
         populateWhois(intel, domain);
         populateIpAsn(intel);
@@ -58,12 +59,12 @@ public class WhoisDnsService {
     }
 
     private void populateDnsRecords(DomainIntelligence intel, String domain) {
-        intel.setARecords(String.join(", ", lookupRecords(domain, Type.A)));
-        intel.setMxRecords(String.join(", ", lookupRecords(domain, Type.MX)));
-        intel.setNsRecords(String.join(", ", lookupRecords(domain, Type.NS)));
+        intel.setARecords(truncate(String.join(", ", lookupRecords(domain, Type.A)), 1000));
+        intel.setMxRecords(truncate(String.join(", ", lookupRecords(domain, Type.MX)), 1000));
+        intel.setNsRecords(truncate(String.join(", ", lookupRecords(domain, Type.NS)), 1000));
         try {
             InetAddress addr = InetAddress.getByName(domain);
-            intel.setResolvedIp(addr.getHostAddress());
+            intel.setResolvedIp(truncate(addr.getHostAddress(), 100));
         } catch (Exception e) {
             log.debug("InetAddress resolution failed for {}: {}", domain, e.getMessage());
         }
@@ -73,6 +74,9 @@ public class WhoisDnsService {
         List<String> results = new ArrayList<>();
         try {
             Lookup lookup = new Lookup(domain, type);
+            SimpleResolver resolver = new SimpleResolver();
+            resolver.setTimeout(Duration.ofSeconds(3));
+            lookup.setResolver(resolver);
             Record[] records = lookup.run();
             if (records != null) {
                 for (Record rec : records) {
@@ -94,14 +98,14 @@ public class WhoisDnsService {
                     : ianaResp;
 
             intel.setRawWhois(rawWhois);
-            intel.setRegistrar(firstNonNull(
+            intel.setRegistrar(truncate(firstNonNull(
                     extractField(rawWhois, "Registrar"),
                     extractField(rawWhois, "Sponsoring Registrar")
-            ));
-            intel.setAbuseEmail(firstNonNull(
+            ), 255));
+            intel.setAbuseEmail(truncate(firstNonNull(
                     extractField(rawWhois, "Registrar Abuse Contact Email"),
                     extractField(rawWhois, "Abuse Email")
-            ));
+            ), 255));
 
             LocalDate created = DomainAgeUtil.parseDate(firstNonNull(
                     extractField(rawWhois, "Creation Date"),
@@ -130,8 +134,8 @@ public class WhoisDnsService {
     private String queryWhoisServer(String server, String query) throws Exception {
         StringBuilder sb = new StringBuilder();
         try (Socket socket = new Socket()) {
-            socket.connect(new InetSocketAddress(server, 43), 5000);
-            socket.setSoTimeout(5000);
+            socket.connect(new InetSocketAddress(server, 43), 3000);
+            socket.setSoTimeout(3000);
             PrintWriter out = new PrintWriter(socket.getOutputStream(), true);
             out.println(query);
             try (BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream()))) {
@@ -152,11 +156,12 @@ public class WhoisDnsService {
                     .uri("http://ip-api.com/json/{ip}?fields=isp,org,as", ip)
                     .retrieve()
                     .bodyToMono(String.class)
+                    .timeout(Duration.ofSeconds(4))
                     .block();
             if (json != null) {
                 JsonNode node = objectMapper.readTree(json);
-                intel.setHostingProvider(node.path("isp").asText(node.path("org").asText(null)));
-                intel.setAsn(node.path("as").asText(null));
+                intel.setHostingProvider(truncate(node.path("isp").asText(node.path("org").asText(null)), 255));
+                intel.setAsn(truncate(node.path("as").asText(null), 100));
             }
         } catch (Exception e) {
             log.debug("ASN/Hosting lookup failed for {}: {}", ip, e.getMessage());
@@ -168,12 +173,12 @@ public class WhoisDnsService {
         try {
             URL url = new URL("https://" + domain);
             conn = (HttpsURLConnection) url.openConnection();
-            conn.setConnectTimeout(5000);
-            conn.setReadTimeout(5000);
+            conn.setConnectTimeout(3000);
+            conn.setReadTimeout(3000);
             conn.connect();
             Certificate[] certs = conn.getServerCertificates();
             if (certs != null && certs.length > 0 && certs[0] instanceof X509Certificate x509) {
-                intel.setSslIssuer(x509.getIssuerX500Principal().getName());
+                intel.setSslIssuer(truncate(x509.getIssuerX500Principal().getName(), 255));
                 intel.setSslValidUntil(x509.getNotAfter().toInstant()
                         .atZone(ZoneId.systemDefault()).toLocalDateTime());
             }
@@ -182,6 +187,11 @@ public class WhoisDnsService {
         } finally {
             if (conn != null) conn.disconnect();
         }
+    }
+
+    private String truncate(String val, int maxLen) {
+        if (val == null || val.length() <= maxLen) return val;
+        return val.substring(0, maxLen);
     }
 
     private String extractField(String raw, String fieldName) {

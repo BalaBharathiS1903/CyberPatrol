@@ -212,8 +212,14 @@ export default function App() {
     showToast('Running WHOIS/DNS, Playwright capture, Blacklist, Payment & Gemini AI pipeline...');
     try {
       const r = await fetch(`${API}/website/analyze/${indicatorId}`, { method: 'POST' });
+      const text = await r.text();
+      let data = {};
+      try {
+        data = text ? JSON.parse(text) : {};
+      } catch {
+        data = {};
+      }
       if (r.ok) {
-        const data = await r.json();
         setActiveProfile(data);
         setVerifyForm((prev) => ({
           ...prev,
@@ -223,7 +229,7 @@ export default function App() {
         await Promise.all([loadProfiles(), loadStats()]);
         setTab('profile');
       } else {
-        showToast('Website analysis failed.', true);
+        showToast(data.message || data.error || `Website analysis failed (HTTP ${r.status}).`, true);
       }
     } catch {
       showToast('Backend API error during analysis.', true);

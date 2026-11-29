@@ -35,6 +35,12 @@ public class PlaywrightConfig {
                             .setArgs(java.util.List.of(
                                     "--no-sandbox",
                                     "--disable-dev-shm-usage",
+                                    "--disable-gpu",
+                                    "--disable-extensions",
+                                    "--disable-background-networking",
+                                    "--disable-sync",
+                                    "--mute-audio",
+                                    "--no-first-run",
                                     "--disable-blink-features=AutomationControlled"
                             ));
                     browser = playwright.chromium().launch(options);

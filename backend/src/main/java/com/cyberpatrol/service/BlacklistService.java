@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.reactive.function.BodyInserters;
 import org.springframework.web.reactive.function.client.WebClient;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
@@ -89,7 +90,7 @@ public class BlacklistService {
     }
 
     private synchronized void refreshOpenPhishIfStale() {
-        if (Instant.now().isBefore(lastFeedFetch.plus(cacheHours, ChronoUnit.HOURS)) && !openPhishCache.isEmpty()) {
+        if (Instant.now().isBefore(lastFeedFetch.plus(cacheHours, ChronoUnit.HOURS))) {
             return;
         }
         try {
@@ -97,6 +98,7 @@ public class BlacklistService {
                     .uri(openPhishUrl)
                     .retrieve()
                     .bodyToMono(String.class)
+                    .timeout(Duration.ofSeconds(5))
                     .block();
             if (feed != null && !feed.isBlank()) {
                 openPhishCache.clear();
@@ -109,6 +111,7 @@ public class BlacklistService {
                 log.info("Refreshed OpenPhish feed: {} entries", openPhishCache.size());
             }
         } catch (Exception e) {
+            lastFeedFetch = Instant.now().minus(cacheHours, ChronoUnit.HOURS).plus(10, ChronoUnit.MINUTES);
             log.debug("OpenPhish feed refresh failed (continuing with cached/empty): {}", e.getMessage());
         }
     }
@@ -125,6 +128,7 @@ public class BlacklistService {
                             .with("app_key", phishTankApiKey))
                     .retrieve()
                     .bodyToMono(String.class)
+                    .timeout(Duration.ofSeconds(5))
                     .block();
             if (resp != null) {
                 JsonNode root = objectMapper.readTree(resp);

@@ -51,11 +51,11 @@ public class PlaywrightService {
                         .setTimeout(timeoutMs)
                         .setWaitUntil(WaitUntilState.DOMCONTENTLOADED));
 
-                page.waitForTimeout(1500);
+                page.waitForTimeout(800);
 
                 int statusCode = response != null ? response.status() : 0;
                 profile.setHttpStatusCode(statusCode);
-                profile.setFinalRedirectUrl(page.url());
+                profile.setFinalRedirectUrl(truncate(page.url(), 1000));
 
                 String visibleText = "";
                 try {
@@ -69,8 +69,8 @@ public class PlaywrightService {
                 Path dir = FileUtil.ensureDirectory(screenshotsDir);
                 String filename = "site_" + profile.getId() + "_" + System.currentTimeMillis() + ".png";
                 Path screenshotFile = dir.resolve(FileUtil.sanitizeFilename(filename));
-                page.screenshot(new Page.ScreenshotOptions().setPath(screenshotFile).setFullPage(true));
-                profile.setScreenshotPath(screenshotFile.toString());
+                page.screenshot(new Page.ScreenshotOptions().setPath(screenshotFile).setFullPage(false));
+                profile.setScreenshotPath(truncate(screenshotFile.toString(), 500));
                 profile.setScreenshotSha256(HashUtil.sha256File(screenshotFile));
 
                 // Inspect DOM features
@@ -89,7 +89,7 @@ public class PlaywrightService {
                 Set<String> contacts = new LinkedHashSet<>();
                 contacts.addAll(RegexExtractor.extractPhones(visibleText));
                 contacts.addAll(RegexExtractor.extractEmails(visibleText));
-                profile.setDetectedContacts(String.join(", ", contacts));
+                profile.setDetectedContacts(truncate(String.join(", ", contacts), 1000));
 
                 // Detect CAPTCHA / geo-block / HTTP error states
                 if (lowerText.contains("captcha") || lowerText.contains("verify you are human")
@@ -111,11 +111,16 @@ public class PlaywrightService {
             log.warn("Playwright timeout for {}: {}", targetUrl, te.getMessage());
             profile.setCaptureStatus(CaptureStatus.TIMEOUT);
             profile.setCaptureError("Navigation timed out after " + timeoutMs + " ms");
-        } catch (Exception e) {
+        } catch (Throwable e) {
             log.warn("Playwright capture failed for {}: {}", targetUrl, e.getMessage());
             profile.setCaptureStatus(CaptureStatus.CONNECTION_ERROR);
-            String msg = e.getMessage() == null ? "Connection error" : e.getMessage();
-            profile.setCaptureError(msg.length() > 800 ? msg.substring(0, 800) : msg);
+            String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            profile.setCaptureError(truncate(msg, 800));
         }
+    }
+
+    private String truncate(String val, int maxLen) {
+        if (val == null || val.length() <= maxLen) return val;
+        return val.substring(0, maxLen);
     }
 }
